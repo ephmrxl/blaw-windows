@@ -1,4 +1,28 @@
-# Blaw! — Aplikasi Studi Hukum Indonesia (Offline-First, Windows)
+<div align="center">
+  <img src="src-tauri/app-icon.svg" alt="Blaw! Logo" width="88" height="88" />
+  <h1>Blaw!</h1>
+  <p><strong>Aplikasi Desktop Studi Hukum Indonesia — Local-First, Cepat, &amp; 100% Offline</strong></p>
+
+  <p>
+    <img src="https://img.shields.io/badge/version-0.1.0-2563EB?style=flat-square" alt="Version 0.1.0" />
+    <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React & TypeScript" />
+    <img src="https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/offline--first-100%25-16A34A?style=flat-square" alt="100% Offline" />
+  </p>
+
+  <p>
+    <a href="#fitur-utama">Fitur Utama</a> •
+    <a href="#tech-stack">Tech Stack</a> •
+    <a href="#instalasi--pengembangan">Pengembangan</a> •
+    <a href="#build-produksi">Build Produksi</a> •
+    <a href="#struktur-proyek">Struktur Proyek</a> •
+    <a href="#roadmap">Roadmap</a>
+  </p>
+</div>
+
+---
 
 **Blaw!** adalah aplikasi desktop Windows pribadi untuk mahasiswa hukum Indonesia: membaca peraturan perundang-undangan, melacak perubahan pasal dengan *Diff Viewer*, mengelola naskah PDF resmi, mencatat kuliah, hingga membangun bank putusan & yurisprudensi — semuanya **lokal-first** dan dapat berjalan tanpa internet.
 
