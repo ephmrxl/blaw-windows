@@ -237,7 +237,7 @@ export function OnlineSearchView({
             </Button>
           )}
         </motion.div>
-      </div>
+      )}
 
       {/* Loading state */}
       {loading && (
@@ -351,6 +351,7 @@ export function OnlineSearchView({
         </div>
       )}
     </div>
-  }
+  );
+}
 
 export default OnlineSearchView;

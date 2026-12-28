@@ -37,11 +37,17 @@ const PAGE_NUMBER_PATTERNS: RegExp[] = [
   /^page\s+\d+(\s*of\s*\d+)?$/i,
 ];
 
+const KNOWN_RUNNING_HEADER_PATTERNS: RegExp[] = [
+  /^sk\s+no\.?\s*[\d\w\s]+$/i,
+  /^(www\.)?[a-z0-9-]+\.(go\.id|jdih)/i,
+  /^jdih\b/i,
+];
+
 // Pola header/footer dan catchword Lembaran Negara yang rusak OCR (fuzzy matching).
 // Memungkinkan variasi seperti REPUBUK, REFUBUK, INDONESI,A, dll.
 const LEMBARAN_NEGARA_HEADER_PATTERNS: RegExp[] = [
   // Header standar: PRESIDEN REPUBLIK INDONESIA
-  /^PRESIDEN\s+REPUBLIK\s+INDONESIA/,
+  /^PRESIDEN\s+REPUB[UL]{1,2}K/,
   // Variasi OCR rusak: REPUBUK, REFUBUK, REFUBUUK, dll.
   /^REPUB[UL]{1,2}K/,
   /^REFUB[UL]{1,2}K/,
@@ -166,45 +172,6 @@ export function stripRepeatingHeadersAndFooters(pages: string[]): {
     }
   }
 
-  // Bersihkan baris yang terdeteksi sebagai header/footer Lembaran Negara
-  // atau catchword yang menempel dengannya (fuzzy matching OCR rusak).
-  // Lakukan setelah perhitungan frekuensi agar baris dengan frekuensi tinggi
-  // tetap ikut dibuang, tetapi jangan membuang baris struktur hukum.
-  const cleanedPageLines: string[][] = [];
-  for (const lines of pageLines) {
-    const kept: string[] = [];
-    for (let i = 0; i < lines.length; i += 1) {
-      const line = lines[i];
-      const key = normalizeHeaderKey(line);
-
-      // Lewati baris yang sesuai pola header/footer Lembaran Negara (fuzzy).
-      if (isLembaranNegaraHeader(line)) {
-        removedSamples.add(line);
-        continue;
-      }
-      // Lewati baris catchword yang menempel dengan header halaman.
-      if (isCatchwordLine(line)) {
-        removedSamples.add(line);
-        continue;
-      }
-      // Jangan pernah menghapus baris struktur hukum (BAB, Pasal, dll).
-      if (
-        BAB_REGEX.test(line) ||
-        PASAL_REGEX.test(line) ||
-        BAGIAN_REGEX.test(line) ||
-        PARAGRAF_REGEX.test(line)
-      ) {
-        kept.push(line);
-        continue;
-      }
-      if (atEdge && repeatingKeys.has(key)) {
-        continue;
-      }
-      kept.push(line);
-    }
-    cleanedPageLines.push(kept);
-  }
-
   const cleanedPages: string[] = [];
   for (const lines of pageLines) {
     const kept: string[] = [];
@@ -212,6 +179,22 @@ export function stripRepeatingHeadersAndFooters(pages: string[]): {
       const line = lines[i];
       const atEdge = i < 3 || i >= lines.length - 3;
       const key = normalizeHeaderKey(line);
+      const isStructural =
+        BAB_REGEX.test(line) ||
+        PASAL_REGEX.test(line) ||
+        BAGIAN_REGEX.test(line) ||
+        PARAGRAF_REGEX.test(line);
+
+      // Header/footer Lembaran Negara dan catchword yang rusak OCR hanya
+      // dibuang di tepi halaman agar teks batang tubuh tidak ikut terhapus.
+      if (
+        !isStructural &&
+        atEdge &&
+        (isLembaranNegaraHeader(line) || isCatchwordLine(line))
+      ) {
+        removedSamples.add(line);
+        continue;
+      }
 
       if (isPageNumberLine(line)) {
         if (atEdge || line.startsWith("-") || /^halaman/i.test(line)) {
@@ -817,12 +800,10 @@ export function analyzeParsedArticles(
  serta kemunculan pola REPUBUK/INDONESI,A.
  *
  * @param articles Daftar hasil parse dari parseIndonesianRegulationPages.
- * @param pageCounts Jumlah total halaman per artikel (opsional, untuk perhitungan rata-rata).
  * @returns Objek skor kualitas beserta kabar peringatan jika deteksi rusak.
  */
 export function assessTextLayerQuality(
-  articles: ParsedArticle[],
-  pageCounts?: number[]
+  articles: ParsedArticle[]
 ): {
   qualityScore: number; // 0-100, semakin tinggi semakin bagus
   anomalyRatio: number; // 0-1, rasio kata anomali
@@ -869,7 +850,9 @@ export function assessTextLayerQuality(
 
   // 2) Cek kemunculan pola Lembaran Negara rusak: REPUBUK/INDONESI,A
   const lawHeaderPatterns = /REPUB[UL]{1,2}K|INDE[SN]ESI,?\s*A?/i;
-  const hasLawHeaderAnomaly = articles.some((a) => lawHeaderPatterns.test(a.article_key ?? ""));
+  const hasLawHeaderAnomaly = articles.some((a) =>
+    lawHeaderPatterns.test(`${a.article_key ?? ""} ${a.content} ${a.explanation ?? ""}`)
+  );
 
   // 3) Batas ambang: jika rasio anomali > 0.15 (15%) atau menemukan pola header hukum rusak
   const ANOMALY_THRESHOLD = 0.15;

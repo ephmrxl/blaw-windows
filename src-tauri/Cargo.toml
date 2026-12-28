@@ -1,6 +1,6 @@
 [package]
 name = "blaw-windows"
-version = "1.0.0"
+version = "1.1.0"
 description = "Blaw! — Aplikasi studi hukum Indonesia offline-first untuk Windows"
 authors = ["ephmrxl"]
 edition = "2024"

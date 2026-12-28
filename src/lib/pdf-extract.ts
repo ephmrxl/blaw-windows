@@ -53,8 +53,8 @@ function sortTextItemsPerPage(items: TextItemLike[]): TextItemLike[] {
  * Mengelompokkan token teks pdf.js menjadi baris berdasarkan koordinat Y
  * agar struktur BAB / Pasal / Ayat / Huruf / Angka tetap terjaga.
  */
-function reconstructPageLines(items: TextItemLike[]): string {
-  const sorted = sortTextItemsPerPage(items);
+function reconstructPageLines(items: unknown[]): string {
+  const sorted = sortTextItemsPerPage(items.filter(isTextItem));
   const lines: string[] = [];
   let currentLine = "";
   let lastY: number | null = null;

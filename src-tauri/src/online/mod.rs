@@ -190,7 +190,7 @@ pub fn normalizeIndonesianDate(dateStr: &str) -> String {
         return String::new();
     }
     // Daftar bulan Indonesia -> angka
-    const BULAN_INDONESIA: &[(&str; 12)] = &[
+    const BULAN_INDONESIA: [&str; 12] = [
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
         "Juli", "Agustus", "September", "Oktober", "November", "Desember",
     ];

@@ -4,7 +4,7 @@
   <p><strong>Aplikasi Desktop Studi Hukum Indonesia — Local-First, Cepat, &amp; 100% Offline</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.0-2563EB?style=flat-square" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/version-1.1.0-2563EB?style=flat-square" alt="Version 1.1.0" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React & TypeScript" />
     <img src="https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
@@ -30,13 +30,13 @@ Dibangun dengan **Tauri v2 + React + TypeScript + Vite + Tailwind CSS v4 + shadc
 
 ---
 
-## Unduh & Pasang (v1.0.0)
+## Unduh & Pasang (v1.1.0)
 
-Unduh installer dari halaman rilis:  
-**https://github.com/ephmrxl/blaw-windows/releases/tag/v1.0.0**
+Unduh installer dari halaman rilis:
+**https://github.com/ephmrxl/blaw-windows/releases/tag/v1.1.0**
 
-- **Installer NSIS (`.exe`)**: `Blaw_1.0.0_x64-setup.exe` — disarankan untuk pemasangan cepat.
-- **Installer MSI (`.msi`)**: `Blaw_1.0.0_x64_en-US.msi` — untuk pemasangan berbasis Windows Installer.
+- **Installer NSIS (`.exe`)**: `Blaw_1.1.0_x64-setup.exe` — disarankan untuk pemasangan cepat.
+- **Installer MSI (`.msi`)**: `Blaw_1.1.0_x64_en-US.msi` — untuk pemasangan berbasis Windows Installer.
 
 Persyaratan: **Windows 10/11 (x64)** dengan Microsoft Edge WebView2 (sudah tersedia di Windows 11; di Windows 10 dapat dipasang otomatis oleh installer).
 
@@ -104,13 +104,13 @@ npm run tauri dev      # jalankan aplikasi dalam mode pengembangan
 npm run test           # unit test db, diff, pdf, citation, parser, refs, relations
 npm run typecheck      # tsc --noEmit
 npm run build          # build frontend (Vite)
-npm run tauri build    # build installer NSIS + MSI (v1.0.0)
+npm run tauri build    # build installer NSIS + MSI (v1.1.0)
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 Hasil build installer berada di `src-tauri/target/release/bundle/nsis/` dan `src-tauri/target/release/bundle/msi/`.
 
-Aturan pengembangan & arsitektur ada di [`AGENTS.md`](AGENTS.md) dan [`docs/rules/`](docs/rules/). Catatan rilis v1.0.0: [`docs/release-v1.0.0.md`](docs/release-v1.0.0.md).
+Aturan pengembangan & arsitektur ada di [`AGENTS.md`](AGENTS.md) dan [`docs/rules/`](docs/rules/). Catatan rilis v1.1.0: [`docs/release-v1.1.0.md`](docs/release-v1.1.0.md).
 
 ---
 

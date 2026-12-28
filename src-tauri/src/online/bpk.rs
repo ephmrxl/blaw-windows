@@ -202,8 +202,8 @@ pub fn parse_detail_html(html: &str, source_url: &str) -> Option<OnlineRegulatio
             }
             "nomor" => number = value,
             "tahun" => year = value.parse::<i32>().ok(),
-            "tanggal pengundangan" => enacted_date = Some(normalizeIndonesianDate(value)),
-            "tanggal penetapan" if enacted_date.is_none() => enacted_date = Some(normalizeIndonesianDate(value)),
+            "tanggal pengundangan" => enacted_date = Some(normalizeIndonesianDate(&value)),
+            "tanggal penetapan" if enacted_date.is_none() => enacted_date = Some(normalizeIndonesianDate(&value)),
             "sumber" => {
                 let (ln, tln) = parse_ln_tln_from_sumber(&value);
                 ln_info = ln;
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(detail.reg_type, "UU");
         assert_eq!(detail.number, "11");
         assert_eq!(detail.year, Some(2008));
-        assert_eq!(detail.enacted_date.as_deref(), Some("21 April 2008"));
+        assert_eq!(detail.enacted_date.as_deref(), Some("2008-04-21"));
         assert_eq!(detail.ln_info.as_deref(), Some("LN.2008/NO.58"));
         assert_eq!(detail.tln_info.as_deref(), Some("TLN No.4843"));
         assert!(detail.has_judicial_review);
@@ -428,8 +428,8 @@ mod tests {
         assert_eq!(detail.relations[0].relation_type, "diubah_oleh");
         assert_eq!(detail.relations[0].number.as_deref(), Some("1"));
         assert_eq!(detail.relations[0].year, Some(2024));
-        // Karena ada relasi diubah_oleh, status terpetakan ke "Diubah Sebagian".
-        assert_eq!(detail.status, "Diubah Sebagian");
+        // Fixture memuat UJI MATERI, sehingga status terpetakan ke "Terdampak Putusan MK".
+        assert_eq!(detail.status, "Terdampak Putusan MK");
     }
 
     #[test]

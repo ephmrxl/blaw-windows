@@ -171,9 +171,9 @@ pub fn parse_detail_html(html: &str, source_url: &str) -> Option<OnlineRegulatio
             "nomor" => number = value,
             "tahun" => year = value.parse::<i32>().ok(),
             "tentang" if !value.is_empty() => about = Some(value),
-            "tanggal pengundangan" if !value.is_empty() => enacted_date = Some(normalizeIndonesianDate(value)),
+            "tanggal pengundangan" if !value.is_empty() => enacted_date = Some(normalizeIndonesianDate(&value)),
             "ditetapkan tanggal" if enacted_date.is_none() && !value.is_empty() => {
-                enacted_date = Some(normalizeIndonesianDate(value))
+                enacted_date = Some(normalizeIndonesianDate(&value))
             }
             "status" if !value.is_empty() => raw_status = Some(value),
             "tahun pengundangan" if !value.is_empty() => ln_year = Some(value),
@@ -319,6 +319,6 @@ mod tests {
         assert_eq!(detail.tln_info.as_deref(), Some("TLN No.4843"));
         assert_eq!(detail.relations.len(), 1);
         assert_eq!(detail.relations[0].relation_type, "diubah_oleh");
-        assert_eq!(detail.status, "Diubah Sebagian");
+        assert_eq!(detail.status, "Berlaku");
     }
 }

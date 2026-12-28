@@ -4,9 +4,11 @@
 // JANGAN mengambil teks lengkap pasal dari pasal.id.
 // JANGAN membuat mekanisme rotasi multi-akun/token untuk menghindari batas kuota.
 
+use serde::{Deserialize, Serialize};
+
 use super::{
-    decode_html_entities, extract_type_number_year, fetch_html, map_blaw_status, resolve_url,
-    strip_tags, OnlineError, OnlineRegulationDetail, OnlineRelation, OnlineSearchItem, OnlineSearchQuery,
+    extract_type_number_year, fetch_html, OnlineError, OnlineRegulationDetail, OnlineRelation,
+    OnlineSearchItem, OnlineSearchQuery,
 };
 
 pub const PROVIDER_ID: &str = "pasal_id";
@@ -23,7 +25,7 @@ pub struct PasalSearchResult {
 pub struct PasalSearchHit {
     pub id: String,
     pub title: String,
-    pub type: String,
+    pub r#type: String,
     pub number: String,
     pub year: Option<i32>,
     pub status: String,
@@ -46,7 +48,10 @@ fn build_pasal_search_url(query: &OnlineSearchQuery) -> String {
             combined = format!("{combined} {tahun}").trim().to_string();
         }
     }
-    format!("{BASE_URL}/search?q={}", urlencoding::encode(&combined))
+    let mut url = reqwest::Url::parse(&format!("{BASE_URL}/search"))
+        .expect("BASE_URL Pasal.id harus berupa URL valid");
+    url.query_pairs_mut().append_pair("q", &combined);
+    url.to_string()
 }
 
 // ---------- Orchestrator publik (dipanggil dari command Tauri) ----------
@@ -65,15 +70,6 @@ pub async fn search_online(
             None,
         ));
     }
-
-    // Gunakan cache singkat (5 menit) untuk menghindari request berulang ke endpoint yang sama.
-    let cache_key = format!(
-        "pasal_id|{}|{}|{}|{}",
-        keywords.to_lowercase(),
-        query.jenis.as_deref().unwrap_or(""),
-        tahun,
-        nomor
-    );
 
     // NOTE: Cache searching di-implementasikan di level invoke Tauri, bukan di sini.
     // Kita langsung request ke API.
@@ -97,7 +93,7 @@ pub async fn search_online(
     let mut results = Vec::new();
 
     for hit in &search_result.data {
-        let (reg_type, number, year) = extract_type_number_year(&hit.title);
+        let (reg_type, _, _) = extract_type_number_year(&hit.title);
         let about = hit.about.clone();
 
         results.push(OnlineSearchItem {
@@ -183,20 +179,12 @@ pub async fn fetch_detail_online(
         .unwrap_or_else(|| "Berlaku".to_string());
 
     // Extract relations if available.
-    let relations = detail
-        .data
-        .get(0)
-        .and_then(|d| {
-            // Jika ada field relations di response, parse them.
-            // Untuk saat ini, kita ambil dari raw_status atau return vec empty.
-            None
-        })
-        .cloned()
-        .unwrap_or_default();
+    // Discovery API /api/v1 belum menyediakan relasi antarperaturan.
+    let relations: Vec<OnlineRelation> = Vec::new();
 
     Ok(OnlineRegulationDetail {
         source_provider: PROVIDER_ID.to_string(),
-        source_url: detail.data.get(0).and_then(|d| d.url.clone()).unwrap_or_default(),
+        source_url: detail.data.get(0).map(|d| d.url.clone()).unwrap_or_default(),
         title: detail.data.get(0).map(|d| d.title.clone()).unwrap_or_default(),
         about,
         reg_type,
@@ -220,28 +208,9 @@ struct PasalDetailResult {
     data: Vec<PasalSearchHit>,
 }
 
-// ---------- Error handling: penanganan error API Pasal.id dalam Bahasa Indonesia ----------
-
-pub fn describe_pasal_error(error: &reqwest::Error) -> String {
-    if error.is_timeout() {
-        "Koneksi ke Pasal.id API habisan waktu (timeout). Coba lagi atau buka di browser."
-    } else if error.status() == Some(reqwest::StatusCode::UNAUTHORIZED)
-        || error.status() == Some(reqwest::StatusCode::FORBIDDEN)
-    {
-        "Token akses Pasal.id tidak valid atau ditolak (401/403). Periksa pengaturan token Anda."
-    } else if error.status() == Some(reqwest::StatusCode::TOO_MANY_REQUESTS) {
-        "Batas kuota tercapai (429). Tunggu sebentar atau gunakan provider lain."
-    } else if error.is_connect() {
-        "Tidak dapat terhubung ke Pasal.id. Pastikan koneksi internet aktif."
-    } else {
-        format!("Gagal mengambil data dari Pasal.id: {}", error)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const MOCK_SEARCH_RESPONSE: &str = r#"{
       "status": "success",
@@ -254,7 +223,7 @@ mod tests {
           "year": 2019,
           "status": "Berlaku",
           "url": "https://pasal.id/UU/1/2019",
-          "pdf_url": None
+          "pdf_url": null
         }
       ]
     }"#;
@@ -272,7 +241,7 @@ mod tests {
           "title": "Undang-Undang Nomor 1 Tahun 2019 tentang Perubahan Kedua atas UU ITE",
           "type": "UU",
           "number": "1",
-          "year": Some(2019),
+          "year": 2019,
           "status": "Berlaku",
           "url": "https://pasal.id/UU/1/2019",
           "about": "Perubahan kedua atas Undang-Undang Informasi dan Transaksi Elektronik"
@@ -298,33 +267,15 @@ mod tests {
     }
 
     #[test]
-    fn test_describe_pasal_error_timeout() {
-      let err = reqwest::Error::new(reqwest::ErrorKind::Timeout, "timeout");
-      let msg = describe_pasal_error(&err);
-      assert!(msg.contains("habisan waktu"));
-    }
-
-    #[test]
-    fn test_describe_pasal_error_403() {
-      let err = reqwest::Error::new(reqwest::Error::new(reqwest::ErrorKind::Http, "403 Forbidden"), "403 Forbidden");
-      let msg = describe_pasal_error(&err);
-      assert!(msg.contains("401/403"));
-    }
-
-    #[test]
-    fn test_describe_pasal_error_429() {
-      let err = reqwest::Error::new(reqwest::Error::new(reqwest::ErrorKind::Http, "429 Too Many Requests"), "429");
-      let msg = describe_pasal_error(&err);
-      assert!(msg.contains("429"));
-    }
-
-    #[test]
     fn test_mock_detail_parsing() {
       let result: PasalDetailResult = serde_json::from_str(MOCK_DETAIL_RESPONSE).expect("valid json");
       assert_eq!(result.data.len(), 1);
       assert_eq!(result.data[0].title, "Undang-Undang Nomor 1 Tahun 2019 tentang Perubahan Kedua atas UU ITE");
       assert_eq!(result.data[0].number, "1");
       assert_eq!(result.data[0].year, Some(2019));
-      assert_eq!(result.data[0].about, "Perubahan kedua atas Undang-Undang Informasi dan Transaksi Elektronik");
+      assert_eq!(
+        result.data[0].about.as_deref(),
+        Some("Perubahan kedua atas Undang-Undang Informasi dan Transaksi Elektronik")
+      );
     }
 }

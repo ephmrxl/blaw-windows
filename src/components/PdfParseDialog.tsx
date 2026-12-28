@@ -189,7 +189,7 @@ export function PdfParseDialog({
         if (cancelled) return;
         const parsed = parseIndonesianRegulationPages(extracted.pages);
         // Assess text layer quality for OCR damage detection.
-        const quality = assessTextLayerQuality(parsed.articles, [extracted.pageCount]);
+        const quality = assessTextLayerQuality(parsed.articles);
         setItems(
           parsed.articles.map((article, index) => ({
             ...article,
@@ -206,13 +206,7 @@ export function PdfParseDialog({
         const scanned = isLikelyScannedPdf(extracted.pages, extracted.pageCount);
         // Tampilkan peringatan kalau text layer terdeteksi rusak (skor < 70) atau tampak scan.
         setLooksScanned(scanned || quality.qualityScore < 70);
-        setStage(
-          scanned && quality.qualityScore < 70
-            ? "quality-warning"
-            : scanned
-              ? "ocr-setup"
-              : "preview",
-        );
+        setStage(scanned ? "ocr-setup" : "preview");
         setQualityAssessment(quality);
       } catch (error) {
         if (!cancelled) {
