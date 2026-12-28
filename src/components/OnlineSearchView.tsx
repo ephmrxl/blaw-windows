@@ -351,7 +351,6 @@ export function OnlineSearchView({
         </div>
       )}
     </div>
-  );
-}
+  }
 
 export default OnlineSearchView;

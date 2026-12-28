@@ -881,7 +881,7 @@ export function assessTextLayerQuality(
     qualityScore -= Math.round(anomalyRatio * 40); // kurangi skor drastis
     problematicKeys.push(...articles.map((a) => a.article_key ?? "?").filter(Boolean));
     warningMessage = `⚠️ Text layer PDF tampak rusak akibat OCR sumber. Detected anomaly ratio: ${(anomalyRatio * 100).toFixed(1)}%. ` +
-      `Simbol aneh (${"*", "$", "}", "{}" di tengah kata), angka diapit huruf, ` +
+      `Simbol aneh (*, $, }, { di tengah kata), angka diapit huruf, ` +
       `atau huruf kapital mendadak terdeteksi. ` +
       `Sarankan: unggah salinan PDF yang lebih bersih atau jalankan OCR ulang dari gambar halaman.`;
   }
