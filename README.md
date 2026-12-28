@@ -4,7 +4,7 @@
   <p><strong>Aplikasi Desktop Studi Hukum Indonesia — Local-First, Cepat, &amp; 100% Offline</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-0.1.0-2563EB?style=flat-square" alt="Version 0.1.0" />
+    <img src="https://img.shields.io/badge/version-1.0.0-2563EB?style=flat-square" alt="Version 1.0.0" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React & TypeScript" />
     <img src="https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
