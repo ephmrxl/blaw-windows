@@ -8,8 +8,9 @@ use std::collections::HashSet;
 use regex::Regex;
 
 use super::{
-    extract_type_number_year, fetch_html, map_blaw_status, resolve_url, strip_tags, OnlineError,
-    OnlineRegulationDetail, OnlineRelation, OnlineSearchItem, OnlineSearchQuery,
+    extract_type_number_year, fetch_html, map_blaw_status, normalizeIndonesianDate,
+    normalizeTitle, resolve_url, strip_tags, OnlineError, OnlineRegulationDetail, OnlineRelation,
+    OnlineSearchItem, OnlineSearchQuery,
 };
 
 pub const PROVIDER_ID: &str = "peraturan_goid";
@@ -96,11 +97,12 @@ pub fn parse_search_html(html: &str) -> Vec<OnlineSearchItem> {
         } else {
             first_p.clone()
         };
+        let normalizedTitle = normalizeTitle(&title);
 
         results.push(OnlineSearchItem {
             source_provider: PROVIDER_ID.to_string(),
             source_url: resolve_url(BASE_URL, &href),
-            title,
+            title: normalizedTitle,
             about: if about_raw.is_empty() {
                 None
             } else {
@@ -169,9 +171,9 @@ pub fn parse_detail_html(html: &str, source_url: &str) -> Option<OnlineRegulatio
             "nomor" => number = value,
             "tahun" => year = value.parse::<i32>().ok(),
             "tentang" if !value.is_empty() => about = Some(value),
-            "tanggal pengundangan" if !value.is_empty() => enacted_date = Some(value),
+            "tanggal pengundangan" if !value.is_empty() => enacted_date = Some(normalizeIndonesianDate(value)),
             "ditetapkan tanggal" if enacted_date.is_none() && !value.is_empty() => {
-                enacted_date = Some(value)
+                enacted_date = Some(normalizeIndonesianDate(value))
             }
             "status" if !value.is_empty() => raw_status = Some(value),
             "tahun pengundangan" if !value.is_empty() => ln_year = Some(value),

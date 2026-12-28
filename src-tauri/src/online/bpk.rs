@@ -9,8 +9,9 @@ use regex::Regex;
 
 use super::{
     decode_html_entities, extract_type_number_year, fetch_html, map_blaw_status,
-    parse_ln_tln_from_sumber, resolve_url, strip_tags, OnlineError, OnlineRegulationDetail,
-    OnlineRelation, OnlineSearchItem, OnlineSearchQuery,
+    normalizeIndonesianDate, normalizeTitle, parse_ln_tln_from_sumber, resolve_url,
+    strip_tags, OnlineError, OnlineRegulationDetail, OnlineRelation, OnlineSearchItem,
+    OnlineSearchQuery,
 };
 
 pub const PROVIDER_ID: &str = "bpk";
@@ -125,11 +126,12 @@ pub fn parse_search_html(html: &str) -> Vec<OnlineSearchItem> {
             (_, Some(a)) => a.clone(),
             _ => href.split('/').next_back().unwrap_or("Peraturan").to_string(),
         };
+        let normalizedTitle = normalizeTitle(&title);
 
         results.push(OnlineSearchItem {
             source_provider: PROVIDER_ID.to_string(),
             source_url: resolve_url(BASE_URL, &href),
-            title,
+            title: normalizedTitle,
             about,
             reg_type,
             number,
@@ -200,8 +202,8 @@ pub fn parse_detail_html(html: &str, source_url: &str) -> Option<OnlineRegulatio
             }
             "nomor" => number = value,
             "tahun" => year = value.parse::<i32>().ok(),
-            "tanggal pengundangan" => enacted_date = Some(value),
-            "tanggal penetapan" if enacted_date.is_none() => enacted_date = Some(value),
+            "tanggal pengundangan" => enacted_date = Some(normalizeIndonesianDate(value)),
+            "tanggal penetapan" if enacted_date.is_none() => enacted_date = Some(normalizeIndonesianDate(value)),
             "sumber" => {
                 let (ln, tln) = parse_ln_tln_from_sumber(&value);
                 ln_info = ln;

@@ -31,6 +31,19 @@ interface OnlineSearchViewProps {
 const FIELD_CLASS =
   "h-9 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-dark-card";
 
+// Label keterangan untuk setiap provider.
+const PROVIDER_DESCRIPTIONS: [string, string][] = [
+  ["bpk", "JDIH BPK: menyediakan peraturan lengkap dengan PDF unduh"],
+  [
+    "peraturan_goid",
+    "peraturan.go.id: menyediakan peraturan lengkap dengan PDF unduh",
+  ],
+  [
+    "pasal_id",
+    "Pasal.id: menyediakan Metadata & Status HUKUM (tanpa PDF/teks lengkap)",
+  ],
+];
+
 export function OnlineSearchView({
   autoQuery,
   onConsumedAutoQuery,
@@ -105,6 +118,8 @@ export function OnlineSearchView({
 
   const providerLabel =
     ONLINE_PROVIDERS.find((item) => item.id === provider)?.domain ?? provider;
+  const providerDescription =
+    PROVIDER_DESCRIPTIONS.find(([id]) => id === provider)?.[1] ?? "";
 
   return (
     <div className="flex flex-col gap-4">
@@ -188,8 +203,7 @@ export function OnlineSearchView({
           Pencarian dijalankan manual (tombol <strong>Cari</strong> / Enter) ke{" "}
           <code className="text-[0.65rem]">{providerLabel}</code> melalui backend
           Rust aplikasi — bukan per ketikan. Hasil dikache 5 menit agar sopan ke
-          server portal.
-        </p>
+          server portal.{providerDescription && <br />}{providerDescription}</p>
       </div>
 
       {/* Error state */}
@@ -198,7 +212,7 @@ export function OnlineSearchView({
           initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={springTransition}
-          className="flex flex-wrap items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/10"
+          className="flex flex-wrap items-start gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/30 dark:text-amber-200/90"
         >
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div className="min-w-0 flex-1">
@@ -223,7 +237,7 @@ export function OnlineSearchView({
             </Button>
           )}
         </motion.div>
-      )}
+      </div>
 
       {/* Loading state */}
       {loading && (
@@ -276,9 +290,14 @@ export function OnlineSearchView({
                       {item.status_snippet}
                     </span>
                   )}
-                  {item.pdf_url && (
+                  {item.pdf_url && item.source_provider !== "pasal_id" && (
                     <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-medium text-emerald-700 dark:text-emerald-300">
                       PDF tersedia
+                    </span>
+                  )}
+                  {item.source_provider === "pasal_id" && (
+                    <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[0.65rem] font-medium text-rose-400 dark:text-rose-500">
+                      Metadata & Status
                     </span>
                   )}
                   <span className="text-[0.65rem] text-slate-400">

@@ -29,15 +29,37 @@ function isTextItem(raw: unknown): raw is TextItemLike {
 }
 
 /**
+ * Mengurutkan token teks pdf.js per halaman berdasarkan koordinat Y
+ * (descending: baris dari atas ke bawah) lalu koordinat X
+ * (ascending: kiri ke kanan) agar nomor urut definisi (seperti `1.` dan `2.`
+ * pada Pasal 1) tetap terurut alami dan tidak berpindah ke akhir paragraf.
+ * PDF origin (0,0) di kiri atas, sehingga Y yang lebih besar = lebih bawah.
+ */
+function sortTextItemsPerPage(items: TextItemLike[]): TextItemLike[] {
+  return items.sort((a, b) => {
+    const yA = a.transform[5] ?? 0;
+    const yB = b.transform[5] ?? 0;
+    // Urutkan Y descending (nilai lebih besar = lebih bawah = tampil lebih atas di urutan)
+    const yDiff = yB - yA;
+    if (Math.abs(yDiff) > 1) return yDiff; // toleransi baris kecil
+    // Jika Y cukup sama, urutkan X ascending (kiri ke kanan)
+    const xA = a.transform[4] ?? 0;
+    const xB = b.transform[4] ?? 0;
+    return xA - xB;
+  });
+}
+
+/**
  * Mengelompokkan token teks pdf.js menjadi baris berdasarkan koordinat Y
  * agar struktur BAB / Pasal / Ayat / Huruf / Angka tetap terjaga.
  */
-function reconstructPageLines(items: unknown[]): string {
+function reconstructPageLines(items: TextItemLike[]): string {
+  const sorted = sortTextItemsPerPage(items);
   const lines: string[] = [];
   let currentLine = "";
   let lastY: number | null = null;
 
-  for (const raw of items) {
+  for (const raw of sorted) {
     if (!isTextItem(raw)) continue;
     const text = raw.str;
     const y = raw.transform[5] ?? 0;

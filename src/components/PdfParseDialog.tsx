@@ -29,6 +29,7 @@ import {
 } from "../lib/db";
 import {
   analyzeParsedArticles,
+  assessTextLayerQuality,
   normalizeArticleKey,
   parseIndonesianRegulationPages,
   type ParseQualityIssue,
@@ -100,6 +101,12 @@ export function PdfParseDialog({
   // Quality Check Parser.
   const [highlightedDraftId, setHighlightedDraftId] = useState<string | null>(null);
   const [issueNotice, setIssueNotice] = useState<string | null>(null);
+  const [qualityAssessment, setQualityAssessment] = useState<{
+    qualityScore: number;
+    anomalyRatio: number;
+    warningMessage: string | null;
+    problematicKeys: string[];
+  } | null>(null);
 
   const [targetRegulationId, setTargetRegulationId] = useState<number | "">(
     defaultRegulationId ?? "",
@@ -181,6 +188,8 @@ export function PdfParseDialog({
         );
         if (cancelled) return;
         const parsed = parseIndonesianRegulationPages(extracted.pages);
+        // Assess text layer quality for OCR damage detection.
+        const quality = assessTextLayerQuality(parsed.articles, [extracted.pageCount]);
         setItems(
           parsed.articles.map((article, index) => ({
             ...article,
@@ -195,8 +204,16 @@ export function PdfParseDialog({
         setOcrRangeStart("1");
         setOcrRangeEnd(String(Math.max(1, extracted.pageCount)));
         const scanned = isLikelyScannedPdf(extracted.pages, extracted.pageCount);
-        setLooksScanned(scanned);
-        setStage(scanned ? "ocr-setup" : "preview");
+        // Tampilkan peringatan kalau text layer terdeteksi rusak (skor < 70) atau tampak scan.
+        setLooksScanned(scanned || quality.qualityScore < 70);
+        setStage(
+          scanned && quality.qualityScore < 70
+            ? "quality-warning"
+            : scanned
+              ? "ocr-setup"
+              : "preview",
+        );
+        setQualityAssessment(quality);
       } catch (error) {
         if (!cancelled) {
           setErrorText(String(error));
@@ -437,6 +454,14 @@ export function PdfParseDialog({
   const handleSave = async () => {
     if (targetRegulationId === "") {
       setErrorText("Pilih peraturan tujuan terlebih dahulu.");
+      return;
+    }
+    // Jika kualitas text layer terdeteksi rusak, jangan menyimpan diam-diam.
+    if (qualityAssessment && qualityAssessment.qualityScore < 50) {
+      setErrorText(
+        `Tidak dapat menyimpan hasil parse dengan kualitas rendah (skor ${qualityAssessment.qualityScore}). ` +
+          `Teks kemungkinan besar rusak OCR. Jalankan OCR ulang atau cari PDF lebih bersih terlebih dahulu.`,
+      );
       return;
     }
     const validItems = items.filter(
@@ -726,6 +751,53 @@ export function PdfParseDialog({
               <p className="rounded-xl border border-emerald-300/60 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
                 {ocrDoneInfo}
               </p>
+            )}
+
+            {/* Banner kualitas text layer OCR rusak */}
+            {qualityAssessment && qualityAssessment.warningMessage && (
+              <div className="rounded-xl border border-rose-300/60 bg-rose-50/70 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                <p className="mb-1.5 font-medium">
+                  {qualityAssessment.warningMessage}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setOcrError(null);
+                      setStage("ocr-setup");
+                    }}
+                  >
+                    <ScanLine /> Jalankan OCR Lagi
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      // Arahkan ke sumber resmi lainnya
+                      window.open(
+                        "https://peraturan.go.id",
+                        "_blank",
+                      );
+                    }}
+                  >
+                    Cari di peraturan.go.id
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      // Arahkan ke BPK
+                      window.open(
+                        "https://peraturan.bpk.go.id",
+                        "_blank",
+                      );
+                    }}
+                  >
+                    Cari di BPK
+                  </Button>
+                </div>
+              </div>
             )}
 
             {/* Quality Check Parser (Detektor "Pasal Bolong") */}

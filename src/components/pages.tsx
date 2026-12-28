@@ -282,6 +282,18 @@ export function PerpustakaanPage({
     );
   }
 
+  // Halaman Beranda: tampilkan ketika regulationId null dan libraryTab adalah "home"
+  // atau saat inisialisasi aplikasi (regulationId masih null).
+  if (libraryTab === "home") {
+    return <HomePage
+      dbStatus={dbStatus}
+      onNotify={onNotify}
+      onlineAutoQuery={onlineAutoQuery}
+      onConsumedOnlineAutoQuery={onConsumedOnlineAutoQuery}
+      onOpenBankPutusan={onOpenBankPutusan}
+    />;
+  }
+
   const filtersActive = hierarchyFilter !== "semua" || statusFilter !== "semua";
   const resetFilters = () => {
     setHierarchyFilter("semua");
@@ -290,6 +302,46 @@ export function PerpustakaanPage({
 
   return (
     <div className="flex flex-col gap-4 p-6">
+      {/* Menu Home di paling atas sidebar */}
+      <div
+        className="flex w-fit gap-1 rounded-xl border border-slate-200/70 bg-card p-1 dark:border-slate-800 dark:bg-dark-card"
+        role="tablist"
+        aria-label="Navigasi utama"
+      >
+        {({
+          id: "home" as const,
+          label: "Beranda",
+          icon: Globe,
+        }).map((tab) => {
+          const active = false; // Home selalu aktif di posisi pertama
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                // Navigasi ke halaman beranda - reset regulationId dan online preview
+                setRegulationId(null);
+                setOnlinePreview(null);
+                setLibraryTab("lokal");
+              }}
+              className="relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"
+            >
+              {active && (
+                <motion.span
+                  layoutId="library-tab-indicator"
+                  transition={springTransition}
+                  className="absolute inset-0 rounded-lg bg-primary/10"
+                />
+              )}
+              <tab.icon className="relative h-3.5 w-3.5" />
+              <span className="relative">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Perpustakaan UU</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">

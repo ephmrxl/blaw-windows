@@ -37,11 +37,46 @@ const PAGE_NUMBER_PATTERNS: RegExp[] = [
   /^page\s+\d+(\s*of\s*\d+)?$/i,
 ];
 
-const KNOWN_RUNNING_HEADER_PATTERNS: RegExp[] = [
-  /^sk\s+no\.?\s*[\d\w\s]+$/i,
-  /^(www\.)?[a-z0-9-]+\.(go\.id|jdih)/i,
-  /^jdih\b/i,
+// Pola header/footer dan catchword Lembaran Negara yang rusak OCR (fuzzy matching).
+// Memungkinkan variasi seperti REPUBUK, REFUBUK, INDONESI,A, dll.
+const LEMBARAN_NEGARA_HEADER_PATTERNS: RegExp[] = [
+  // Header standar: PRESIDEN REPUBLIK INDONESIA
+  /^PRESIDEN\s+REPUBLIK\s+INDONESIA/,
+  // Variasi OCR rusak: REPUBUK, REFUBUK, REFUBUUK, dll.
+  /^REPUB[UL]{1,2}K/,
+  /^REFUB[UL]{1,2}K/,
+  // INDONE$I,A atau INDONESI,A (dengan simbol dolar atau koma)
+  /^INDE[SN]ESI,?\s*A?$/i,
+  /^INOONESI,?\s*A?$/i,
+  // Nomor halaman stood: - 3 -, -3, 3 (sendirian di baris)
+  /^[-–—]?\s*\d+\s*[-–—]?$/,
+  /^\d+$/,
 ];
+
+// Pola catchword di awal/akhir halaman yang menempel dengan header:
+// Format: nomor_titik spasi teks . . . (diperkirakan catchword yang "terkait" header)
+const CATCHWORD_PATTERNS: RegExp[] = [
+  // Awal: "3. Peke... . . ." atau "19. Hubungan . . ."
+  /^\d+\.\s+[A-Z][a-zA-Z]{2,}\s+\.{3}\s*$/,
+  // Akhir: "35. 1(satu) ..." yang menempel header
+  /^\d+\.\s+\(\d+\w+\)\s+\.{2,}\s*$/,
+  // Catchword dengan spasi berulang di akhir: " ... hukum . . ."
+  /\s+\.{2,}\s*$/,
+];
+
+/**
+ * Cek apakah baris cocok dengan pola header/footer Lembaran Negara (fuzzy).
+ */
+function isLembaranNegaraHeader(line: string): boolean {
+  return LEMBARAN_NEGARA_HEADER_PATTERNS.some((pattern) => pattern.test(line));
+}
+
+/**
+ * Cek apakah baris cocok dengan pola catchword di awal/akhir halaman.
+ */
+function isCatchwordLine(line: string): boolean {
+  return CATCHWORD_PATTERNS.some((pattern) => pattern.test(line));
+}
 
 const BAB_REGEX = /^BAB\s+([IVXLCDM]+|\d+)\b(?:\s*[-–—:.]?\s*(.*))?$/i;
 const BAGIAN_REGEX = /^Bagian\s+(Ke[a-z]+|\d+)\b(?:\s*[-–—:.]?\s*(.*))?$/i;
@@ -129,6 +164,45 @@ export function stripRepeatingHeadersAndFooters(pages: string[]): {
       repeatingKeys.add(key);
       removedSamples.add(info.sample);
     }
+  }
+
+  // Bersihkan baris yang terdeteksi sebagai header/footer Lembaran Negara
+  // atau catchword yang menempel dengannya (fuzzy matching OCR rusak).
+  // Lakukan setelah perhitungan frekuensi agar baris dengan frekuensi tinggi
+  // tetap ikut dibuang, tetapi jangan membuang baris struktur hukum.
+  const cleanedPageLines: string[][] = [];
+  for (const lines of pageLines) {
+    const kept: string[] = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const key = normalizeHeaderKey(line);
+
+      // Lewati baris yang sesuai pola header/footer Lembaran Negara (fuzzy).
+      if (isLembaranNegaraHeader(line)) {
+        removedSamples.add(line);
+        continue;
+      }
+      // Lewati baris catchword yang menempel dengan header halaman.
+      if (isCatchwordLine(line)) {
+        removedSamples.add(line);
+        continue;
+      }
+      // Jangan pernah menghapus baris struktur hukum (BAB, Pasal, dll).
+      if (
+        BAB_REGEX.test(line) ||
+        PASAL_REGEX.test(line) ||
+        BAGIAN_REGEX.test(line) ||
+        PARAGRAF_REGEX.test(line)
+      ) {
+        kept.push(line);
+        continue;
+      }
+      if (atEdge && repeatingKeys.has(key)) {
+        continue;
+      }
+      kept.push(line);
+    }
+    cleanedPageLines.push(kept);
   }
 
   const cleanedPages: string[] = [];
@@ -733,4 +807,99 @@ export function analyzeParsedArticles(
     totalArticles: articles.length,
     issues,
   };
+}
+
+/**
+ * Detektor kualitas text layer PDF.
+ * Hitung bukan hanya rata-rata karakter per halaman, tetapi juga rasio anomali OCR
+ * di dalam kata: simbol {, }, *, ", $ di tengah huruf, angka diapit huruf seperti pen5rusunan,
+ * huruf kapital mendadak di tengah kata seperti negEua/perseorangEln,
+ serta kemunculan pola REPUBUK/INDONESI,A.
+ *
+ * @param articles Daftar hasil parse dari parseIndonesianRegulationPages.
+ * @param pageCounts Jumlah total halaman per artikel (opsional, untuk perhitungan rata-rata).
+ * @returns Objek skor kualitas beserta kabar peringatan jika deteksi rusak.
+ */
+export function assessTextLayerQuality(
+  articles: ParsedArticle[],
+  pageCounts?: number[]
+): {
+  qualityScore: number; // 0-100, semakin tinggi semakin bagus
+  anomalyRatio: number; // 0-1, rasio kata anomali
+  warningMessage: string | null;
+  /** Daftar kunci pasal yang diduga masalah (bisa kosong). */
+  problematicKeys: string[];
+} {
+  const totalWords = articles.reduce(
+    (sum, a) => sum + a.content.split(/\s+/).filter((w) => w.length > 0).length,
+    0
+  );
+  if (totalWords === 0) {
+    return { qualityScore: 0, anomalyRatio: 1, warningMessage: "Teks kosong — tidak ada konten untuk diedit.", problematicKeys: [] };
+  }
+
+  // 1) Hitung anomalikan per kata di seluruh konten pasal.
+  const anomalyPatterns = [
+    // Simbol di tengah huruf: pen{tsulad}, te*ts, "terobat", $gugur
+    /[{$*"].{1,3}[a-zA-Z]{1,3}[{$*" ]/,
+    // Angka diapit huruf: pen5rusunan, h4rum, 1satu
+    /[a-zA-Z]\d+[a-zA-Z]/,
+    // Huruf kapital mendadak di tengah kata: negEua, perseorangEln
+    /[a-z]{2,}[A-Z][a-z]{2,}/,
+  ];
+
+  let totalAnomalyCount = 0;
+  let totalChecked = 0;
+
+  articles.forEach((article) => {
+    const words = article.content.split(/\s+/).filter((w) => w.length > 0);
+    totalChecked += words.length;
+    words.forEach((word) => {
+      let wordAnomalies = 0;
+      for (const pattern of anomalyPatterns) {
+        if (pattern.test(word)) {
+          wordAnomalies += 1;
+        }
+      }
+      totalAnomalyCount += wordAnomalies;
+    });
+  });
+
+  const anomalyRatio = totalChecked > 0 ? totalAnomalyCount / totalChecked : 0;
+
+  // 2) Cek kemunculan pola Lembaran Negara rusak: REPUBUK/INDONESI,A
+  const lawHeaderPatterns = /REPUB[UL]{1,2}K|INDE[SN]ESI,?\s*A?/i;
+  const hasLawHeaderAnomaly = articles.some((a) => lawHeaderPatterns.test(a.article_key ?? ""));
+
+  // 3) Batas ambang: jika rasio anomali > 0.15 (15%) atau menemukan pola header hukum rusak
+  const ANOMALY_THRESHOLD = 0.15;
+  let qualityScore = 100;
+  let warningMessage: string | null = null;
+  const problematicKeys: string[] = [];
+
+  if (anomalyRatio > ANOMALY_THRESHOLD) {
+    qualityScore -= Math.round(anomalyRatio * 40); // kurangi skor drastis
+    problematicKeys.push(...articles.map((a) => a.article_key ?? "?").filter(Boolean));
+    warningMessage = `⚠️ Text layer PDF tampak rusak akibat OCR sumber. Detected anomaly ratio: ${(anomalyRatio * 100).toFixed(1)}%. ` +
+      `Simbol aneh (${"*", "$", "}", "{}" di tengah kata), angka diapit huruf, ` +
+      `atau huruf kapital mendadak terdeteksi. ` +
+      `Sarankan: unggah salinan PDF yang lebih bersih atau jalankan OCR ulang dari gambar halaman.`;
+  }
+
+  if (hasLawHeaderAnomaly) {
+    qualityScore -= 20;
+    warningMessage = (warningMessage ?? "") + ` Pola header Lembaran Negara (REPUBUK/INDONESI,A) terdeteksi sebagai anomali OCR. `;
+  }
+
+  // Pastikan skor tidak di bawah 0
+  qualityScore = Math.max(0, qualityScore);
+
+  // Jika skor sangat rendah, pesan yang lebih tegas
+  if (qualityScore < 30 && warningMessage) {
+    warningMessage = `🚨 Text layer PDF terdeteksi sangat rusak (skor kualitas ${qualityScore}). ` +
+      `Mungkin hasil OCR sumber tidak dapat diandalkan. ` +
+      `Silakan unggah salinan PDF yang lebih bersih atau proses OCR ulang dari gambar halaman.`;
+  }
+
+  return { qualityScore, anomalyRatio, warningMessage, problematicKeys };
 }

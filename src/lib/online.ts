@@ -73,6 +73,11 @@ export const ONLINE_PROVIDERS: {
     label: "JDIH Kemenkumham",
     domain: "peraturan.go.id",
   },
+  {
+    id: "pasal_id",
+    label: "Pasal.id",
+    domain: "pasal.id",
+  },
 ];
 
 export const ONLINE_JENIS_OPTIONS: {

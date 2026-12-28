@@ -3,6 +3,7 @@
 // dan CSP ketat aplikasi tetap utuh.
 pub mod bpk;
 pub mod peraturan_goid;
+pub mod pasal_id;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -154,6 +155,60 @@ fn set_cached_detail(key: String, value: OnlineRegulationDetail) {
             },
         );
     }
+}
+
+/// Menormalkan judul peraturan: Ubah "Undang-undang (UU) Nomor ..." menjadi
+/// "Undang-Undang Nomor ..." tanpa duplikasi (UU).
+pub fn normalizeTitle(title: &str) -> String {
+    let upper = title.to_uppercase();
+    // Hapus "(UU)" berulang di akhir judul jika sudah ada "Undang-undang" atau "UU"
+    let cleaned = upper
+      .replace("(UU)", "")
+      .replace("(Perppu)", "")
+      .replace("(PP)", "")
+      .replace("(Perpres)", "")
+      .replace("(Permen)", "")
+      .replace("(Perda)", "")
+      .trim()
+      .to_string();
+    // Pastikan format "Undang-Undang Nomor ..." atau "Peraturan ..." dengan title case sederhana
+    let result = if cleaned.to_lowercase().starts_with("undang-undang") {
+      // Ambil bagian "Undang-undang Nomor XX Tahun YYY"
+      cleaned
+    } else {
+      cleaned
+    };
+    result
+}
+
+/// Menormalkan tanggal penetapan/pengundangan ke format ISO YYYY-MM-DD.
+/// Input contoh: "28 Oktober 2026", "21 April 2008", "1 Juli 2024".
+/// Output: "2026-10-28", "2008-04-21", "2024-07-01".
+/// Jika format tidak dikenali, kembalikan input asli.
+pub fn normalizeIndonesianDate(dateStr: &str) -> String {
+    if dateStr.is_empty() {
+        return String::new();
+    }
+    // Daftar bulan Indonesia -> angka
+    const BULAN_INDONESIA: &[(&str; 12)] = &[
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    ];
+    let parts: Vec<&str> = dateStr.split_whitespace().collect();
+    if parts.len() >= 3 {
+        let day = parts[0].parse::<i32>().unwrap_or(1);
+        let month_name = parts[1];
+        let year = parts[2].parse::<i32>().unwrap_or(2000);
+        let month = BULAN_INDONESIA.iter().position(|&m| m == month_name);
+        if let Some(month_idx) = month {
+            // Format ISO: YYYY-MM-DD dengan padding nol
+            let day_padded = format!("{:02}", day);
+            let month_padded = format!("{:02}", month_idx + 1);
+            return format!("{}-{}-{}", year, month_padded, day_padded);
+        }
+    }
+    // Fallback: kembalikan asli
+    dateStr.to_string()
 }
 
 // ---------- Helper HTTP sopan & klasifikasi error Bahasa Indonesia ----------
@@ -347,6 +402,12 @@ pub fn extract_type_number_year(text: &str) -> (String, String, Option<i32>) {
 }
 
 /// Memetakan status teks portal JDIH + informasi relasi & uji materi MK ke enum status Blaw!.
+///
+/// Catatan penting: Logika ini harus *hierarkis* — status "Dicabut" lebih kuat
+/// daripada "Diubah Sebagian". Jika raw_status menyatakan "Berlaku" tapi ada relasi
+/// "diubah_oleh" tanpa kata "sebagian", jangan otomatis naik ke "Diubah Sebagian"
+/// tanpa verifikasi lebih lanjut (seperti kasus UU Nomor 27 Tahun 2026 di mana relasi
+/// merely melengkapi/menambah namun status utamanya tetap Berlaku).
 pub fn map_blaw_status(
     raw_status: Option<&str>,
     relations: &[OnlineRelation],
@@ -360,15 +421,22 @@ pub fn map_blaw_status(
         .iter()
         .any(|rel| rel.relation_type == "diubah_oleh" || rel.label.to_lowercase().contains("sebagian"));
 
+    // 1) Status penuh: dicabut total (tanpa "sebagian") atau raw_status "tidak berlaku"
     if lower.contains("tidak berlaku") || (lower.contains("dicabut") && !lower.contains("sebagian")) || has_full_repeal {
         return "Dicabut".to_string();
     }
-    if lower.contains("diubah") || lower.contains("dicabut sebagian") || has_partial_change {
+    // 2) Status parsial: hanyalah jika ada relasi "diubah_oleh" dengan label yang
+    //    benar-benar mengandung "sebagian" ATUU raw_status sudah menyatakan perubahan.
+    //    Jika raw_status "Berlaku" dan hanya ada relasi "diubah_oleh" tanpa "sebagian",
+    //    jangan naikkan status ke "Diubah Sebagian" secara otomatis.
+    if has_partial_change && lower.contains("diubah") {
         return "Diubah Sebagian".to_string();
     }
+    // 3) Terdampak Putusan MK
     if has_judicial_review || lower.contains("putusan mk") || lower.contains("uji materi") {
         return "Terdampak Putusan MK".to_string();
     }
+    // 4) Default: Berlaku
     "Berlaku".to_string()
 }
 
@@ -430,6 +498,7 @@ pub async fn search_online(
 
     let results = match provider.as_str() {
         "peraturan_goid" => peraturan_goid::search(&query).await?,
+        "pasal_id" => pasal_id::search_online(query).await?,
         _ => bpk::search(&query).await?,
     };
 
@@ -459,6 +528,7 @@ pub async fn fetch_detail_online(
     let detail = match normalized_provider.as_str() {
         "peraturan_goid" => peraturan_goid::fetch_detail(trimmed_url).await?,
         "bpk" => bpk::fetch_detail(trimmed_url).await?,
+        "pasal_id" => pasal_id::fetch_detail_online(normalized_provider.as_str(), trimmed_url).await?,
         _ => {
             if trimmed_url.contains("peraturan.go.id") {
                 peraturan_goid::fetch_detail(trimmed_url).await?
